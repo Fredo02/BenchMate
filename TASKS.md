@@ -16,7 +16,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 
 * [x] Scaffold `edge-service/` (`requirements.txt`, `rag_engine.py`, `llm_engine.py`, `app.py`, `Dockerfile`).
 * [x] Implement PDF ingestion &amp; FAISS vector index (`PyMuPDF` \+ `fastembed` ONNX) with page metadata and unit tests.
-* [ ] Implement local CPU LLM wrapper (`llama-cpp-python` \+ quantized 1B–1.5B GGUF model) and confidence routing logic (`confidence &gt;= tau` → `EDGE_RAG`, else `CLOUD_ESCALATION`).
+* [x] Implement local CPU LLM wrapper (`llama-cpp-python` \+ quantized 1B–1.5B GGUF model) and confidence routing logic (`confidence &gt;= tau` → `EDGE_RAG`, else `CLOUD_ESCALATION`).
 * [ ] Implement FastAPI endpoints (`GET /health`, `POST /api/v1/query`, `POST /api/v1/hardware`) with detailed `timings_ms` instrumentation.
 * [ ] Build and run Docker container locally on Windows Docker Desktop; verify `/health` and `/docs` from both `localhost:8080` and Galaxy S24 over LAN/hotspot.
 * [ ] Push Docker image to `europe-west1-docker.pkg.dev/benchmate-518623/benchmate-repo/edge-service` and deploy to Google Cloud Run (`europe-west1`); verify HTTPS endpoint.

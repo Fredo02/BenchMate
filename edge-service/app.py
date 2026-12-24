@@ -8,7 +8,7 @@ from typing import Any, Literal, Optional
 from fastapi import FastAPI, File, Form, UploadFile
 from pydantic import BaseModel, Field
 
-from llm_engine import LlmEngine
+from llm_engine import LlmEngine, build_rag_query, decide_route
 from rag_engine import RagEngine
 
 SERVICE_MODE: Literal["EDGE", "CLOUD"] = (
@@ -96,14 +96,21 @@ async def query(
     t_start = time.perf_counter()
 
     t_rag_start = time.perf_counter()
-    chunks = rag_engine.retrieve(question)
+    rag_query = build_rag_query(
+        question=question, ocr_text=ocr_text, active_context=active_context
+    )
+    chunks = rag_engine.retrieve(rag_query)
     rag_ms = (time.perf_counter() - t_rag_start) * 1000.0
-
+    
     confidence = max((c.score for c in chunks), default=0.0)
     llm_ms = 0.0
     serial_ms = 0.0
-
-    if confidence >= tau and chunks:
+    
+    route_taken = decide_route(
+        confidence=confidence, tau=tau, has_chunks=bool(chunks)
+    )
+    
+    if route_taken == "EDGE_RAG":
         t_llm_start = time.perf_counter()
         answer = llm_engine.generate(
             question=question,
@@ -112,10 +119,8 @@ async def query(
             active_context=active_context,
         )
         llm_ms = (time.perf_counter() - t_llm_start) * 1000.0
-        route_taken: Literal["EDGE_RAG", "EDGE_SERIAL", "CLOUD_ESCALATION"] = "EDGE_RAG"
     else:
         answer = "Confidence below threshold tau; escalate to Cloud AI."
-        route_taken = "CLOUD_ESCALATION"
 
     total_ms = (time.perf_counter() - t_start) * 1000.0
 
