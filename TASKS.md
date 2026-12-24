@@ -4,25 +4,25 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 
 ---
 
-## Milestone 0 — Setup, Repo & Knowledge Base
+## Milestone 0 — Setup, Repo & Knowledge Base ✅
 * [x] Verify Google Cloud account (`benchmate-518623`, $50 credits), enable Cloud Run & Artifact Registry APIs, create `benchmate-repo` in `europe-west1`.
 * [x] Verify Firebase project linked to `benchmate-518623` (Blaze plan) and create Realtime Database in `europe-west1`.
 * [x] Validate Galaxy S24 (`SM-S921B`, Android 17) sensors empirically via Phyphox (discard Proximity, select Ambient Light `STK33F11`).
 * [x] Verify Windows USB & ADB drivers for Galaxy S24 and install Android Studio (SDK API 37).
 * [x] Create root folder `C:\dev\BenchMate`, initialize Git repo, add `.gitignore`, and place `SPEC.md`, `TASKS.md`, `AGENTS.md`, and `PROJECT_BLUEPRINT.md` in root.
 * [x] Configure Windows Firewall inbound rule for TCP port 8080 (`BenchMate Edge 8080`) and cap Docker Desktop memory to 4–5 GB.
-* [x] Collect 4–5 Knowledge Base PDFs into `edge-service/manuals/` (ATmega2560 datasheet, Arduino Mega 2560 pinout/schematic, plus additional component/device manuals — 7 PDFs indexed).
+* [x] Collect Knowledge Base PDFs into `edge-service/manuals/` (7 PDFs: Arduino Mega 2560 datasheet/pinout/schematic, ATmega2560 complete datasheet, HC-SR04, L298N, etc.).
 
 ---
 
-## Milestone 1 — Edge Service Container & Cloud Run Mirror (Tier 2 & Tier 3)
-* [x] Scaffold `edge-service/` (`requirements.txt`, `rag_engine.py`, `llm_engine.py`, `app.py`, `Dockerfile`).
-* [x] Implement PDF ingestion & FAISS vector index (`PyMuPDF` + `fastembed` ONNX) with page metadata and unit tests.
-* [x] Implement local CPU LLM wrapper (`llama-cpp-python` + quantized 1B–1.5B GGUF model) and confidence routing logic (`confidence >= tau` → `EDGE_RAG`, else `CLOUD_ESCALATION`).
-* [x] Implement FastAPI endpoints (`GET /health`, `POST /api/v1/query`, `POST /api/v1/hardware`) with detailed `timings_ms` and `payload_bytes` instrumentation + API unit tests (10 passed).
-* [ ] Build and run Docker container locally on Windows Docker Desktop; verify `/health` and `/docs` from both `localhost:8080` and Galaxy S24 over LAN/hotspot.
-* [ ] Push Docker image to `europe-west1-docker.pkg.dev/benchmate-518623/benchmate-repo/edge-service` and deploy to Google Cloud Run (`europe-west1`); verify HTTPS endpoint.
-* [ ] Tag/commit milestone `edge-cloud-v1`.
+## Milestone 1 — Edge Service Container & Cloud Run Mirror (Tier 2 & Tier 3) ✅
+* [x] Scaffold `edge-service/` (`requirements.txt`, `rag_engine.py`, `llm_engine.py`, `app.py`, `Dockerfile`, `.dockerignore`).
+* [x] Implement PDF ingestion & FAISS vector index (`PyMuPDF` + `fastembed` ONNX `paraphrase-multilingual-MiniLM-L12-v2`) with page metadata, SHA-256 disk cache (7 PDFs → 1,542 chunks), and unit tests.
+* [x] Implement local CPU LLM wrapper (`llama-cpp-python` + `Qwen2.5-1.5B-Instruct Q4_K_M`, `temperature=0.0`, `top_k=5`) and confidence routing logic (`confidence >= tau` → `EDGE_RAG`, else `CLOUD_ESCALATION`).
+* [x] Implement FastAPI endpoints (`GET /health`, `POST /api/v1/query`, `POST /api/v1/hardware`) with detailed `timings_ms` and `payload_bytes` instrumentation + 10 passing `pytest` tests.
+* [x] Build multi-stage Docker image (pre-baked ONNX, GGUF, FAISS) and run locally on Windows Docker Desktop; verified `/health`, `/docs`, and `/api/v1/query` from both `localhost:8080` and Galaxy S24 over LAN (~2.8–3.1 s warm total).
+* [x] Push Docker image to `europe-west1-docker.pkg.dev/benchmate-518623/benchmate-repo/edge-service:v1` and deploy to Google Cloud Run (`europe-west1`, `4 GiB`, `2 vCPU`, `LLM_N_THREADS=2`); verified HTTPS endpoint `https://<YOUR_CLOUD_RUN_URL>.a.run.app` (~98 s cold start, ~9.1 s warm total).
+* [x] Tag/commit milestone `edge-cloud-v1`.
 
 ---
 
@@ -53,7 +53,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 ## Milestone 4 — Benchmark Dataset, Experiments & Presentation
 * [ ] Capture 15–20 real photos of Arduino Mega 2560 with Galaxy S24 (10–12 sharp at 480p/1080p/original + 5–6 blurry/dark) into `benchmark/images/`.
 * [ ] Author `benchmark/queries.json` with 30–40 labeled test cases (15 In-Domain, 10 Out-of-Domain, 5–10 Hardware commands).
-* [ ] Implement automated Benchmark Runner screen in Android app exporting CSV logs.
-* [ ] Execute Experiment 1 (Edge LAN vs. Cloud Run latency breakdown across resolutions), Experiment 2 (bandwidth reduction across 3 configurations), Experiment 3 (`tau` threshold sensitivity), and Experiment 4 (hardware loop latency + Android Studio Profiler battery/CPU test).
+* [ ] Implement automated Benchmark Runner screen in Android app exporting CSV logs (including 1 warm-up request before measured repetitions).
+* [ ] Execute Experiment 1 (Edge LAN vs. Cloud Run latency breakdown across resolutions + cold start note), Experiment 2 (bandwidth reduction across 3 configurations), Experiment 3 (`tau` threshold sensitivity + Edge SLM vs. Cloud LLM quality), and Experiment 4 (hardware loop latency + Android Studio Profiler battery/CPU test).
 * [ ] Write `benchmark/plot_results.py` (Matplotlib) to generate clean publication-ready charts (including the Galaxy S24 sensor validation chart).
 * [ ] Record 2-minute backup demo video and prepare slides + final report for oral defense.
