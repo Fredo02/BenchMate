@@ -21,3 +21,4 @@ android/**/build/
 .env
 .DS_Store
 Thumbs.db
+android/app/google-services.json
