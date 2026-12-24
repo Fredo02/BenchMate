@@ -42,7 +42,8 @@ class FastEmbedAdapter:
         from fastembed import TextEmbedding
 
         self.model_name = model_name
-        self._model = TextEmbedding(model_name=model_name)
+        cache_dir = os.getenv("FASTEMBED_CACHE_PATH")
+        self._model = TextEmbedding(model_name=model_name, cache_dir=cache_dir)
 
     def embed_passages(self, texts: list[str]) -> np.ndarray:
         vectors = list(self._model.embed(texts))

@@ -61,7 +61,7 @@ def build_messages(
     """Build chat messages grounded in the retrieved manual chunks."""
     context_lines: list[str] = []
     for idx, chunk in enumerate(chunks, start=1):
-        snippet = chunk.text[:600].strip()
+        snippet = chunk.text.strip()
         context_lines.append(f"[{idx}] ({chunk.pdf}, p.{chunk.page}): {snippet}")
 
     user_parts = [f"Domanda: {question.strip()}"]
@@ -158,7 +158,7 @@ class LlmEngine:
         response = self._backend.create_chat_completion(
             messages=messages,
             max_tokens=self.max_tokens,
-            temperature=0.2,
+            temperature=0.0,
         )
         content = response["choices"][0]["message"]["content"]
         return str(content).strip()

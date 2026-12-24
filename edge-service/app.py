@@ -129,7 +129,7 @@ async def query(
     rag_query = build_rag_query(
         question=question, ocr_text=ocr_text, active_context=active_context
     )
-    chunks = rag_engine.retrieve(rag_query)
+    chunks = rag_engine.retrieve(rag_query, top_k=5)
     rag_ms = (time.perf_counter() - t_rag_start) * 1000.0
 
     confidence = max((c.score for c in chunks), default=0.0)
