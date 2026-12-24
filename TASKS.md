@@ -27,7 +27,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 ---
 
 ## Milestone 2 — Android Mobile App (Tier 1, Variant A — v1.0)
-* [ ] Create Kotlin + Jetpack Compose Android project in `C:\dev\BenchMate\android` (`com.benchmate.app`, `minSdk = 35`, `targetSdk = 37`, `compileSdk = 37`).
+* [x] Create Kotlin + Jetpack Compose Android project in `C:\dev\BenchMate\android` (`com.benchmate.app`, `minSdk = 35`, `targetSdk = 37`, `compileSdk = 37`).
 * [ ] Connect app to Firebase (`benchmate-518623`) via Firebase Assistant: add `google-services.json`, enable Firebase Authentication, Realtime Database, and Firebase AI Logic (*Gemini Developer API*).
 * [ ] Configure `network_security_config.xml` and permissions (`CAMERA`, `RECORD_AUDIO`, `INTERNET`, local network access for Android 17).
 * [ ] Implement pure-Kotlin domain models (`BenchQuery`, `BenchResponse`, `ActiveContext`, `RepairLogEntry`, `LightTriggerConfig`) and unit tests (JUnit).
