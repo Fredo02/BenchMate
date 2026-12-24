@@ -1,0 +1,22 @@
+# Python / Edge service
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+edge-service/models/*.gguf
+edge-service/faiss_index/
+
+# Android / Gradle
+android/.gradle/
+android/.idea/
+android/local.properties
+android/**/build/
+*.iml
+*.apk
+*.aab
+
+# Secrets & OS
+.env
+.DS_Store
+Thumbs.db
