@@ -8,9 +8,9 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 * [x] Verify Firebase project linked to `benchmate-518623` (Blaze plan) and create Realtime Database in `europe-west1`.
 * [x] Validate Galaxy S24 (`SM-S921B`, Android 17) sensors empirically via Phyphox (discard Proximity, select Ambient Light `STK33F11`).
 * [x] Verify Windows USB &amp; ADB drivers for Galaxy S24 and install Android Studio (SDK API 37).
-* [ ] Create root folder `C:\dev\BenchMate`, initialize Git repo, add `.gitignore`, and place `SPEC.md`, `TASKS.md`, `AGENTS.md`, and `PROJECT_BLUEPRINT.md` in root.
-* [ ] Configure Windows Firewall inbound rule for TCP port `8080` (`BenchMate Edge 8080`) and cap Docker Desktop memory to 4–5 GB.
-* [ ] Collect 4–5 Knowledge Base PDFs into `edge-service/manuals/` (ATmega2560 datasheet, Arduino Mega 2560 pinout/schematic, plus 2–3 household device manuals).
+* [x] Create root folder `C:\dev\BenchMate`, initialize Git repo, add `.gitignore`, and place `SPEC.md`, `TASKS.md`, `AGENTS.md`, and `PROJECT_BLUEPRINT.md` in root.
+* [x] Configure Windows Firewall inbound rule for TCP port `8080` (`BenchMate Edge 8080`) and cap Docker Desktop memory to 4–5 GB.
+* [x] Collect 4–5 Knowledge Base PDFs into `edge-service/manuals/` (ATmega2560 datasheet, Arduino Mega 2560 pinout/schematic, plus 2–3 household device manuals).
 
 ## Milestone 1 — Edge Service Container &amp; Cloud Run Mirror (Tier 2 &amp; Tier 3)
 

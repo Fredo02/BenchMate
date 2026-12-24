@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+edge-service/manuals/*.pdf
 edge-service/models/*.gguf
 edge-service/faiss_index/
 
