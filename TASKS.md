@@ -14,7 +14,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 
 ## Milestone 1 — Edge Service Container &amp; Cloud Run Mirror (Tier 2 &amp; Tier 3)
 
-* [ ] Scaffold `edge-service/` (`requirements.txt`, `rag_engine.py`, `llm_engine.py`, `app.py`, `Dockerfile`).
+* [x] Scaffold `edge-service/` (`requirements.txt`, `rag_engine.py`, `llm_engine.py`, `app.py`, `Dockerfile`).
 * [ ] Implement PDF ingestion &amp; FAISS vector index (`PyMuPDF` \+ `fastembed` ONNX) with page metadata and unit tests.
 * [ ] Implement local CPU LLM wrapper (`llama-cpp-python` \+ quantized 1B–1.5B GGUF model) and confidence routing logic (`confidence &gt;= tau` → `EDGE_RAG`, else `CLOUD_ESCALATION`).
 * [ ] Implement FastAPI endpoints (`GET /health`, `POST /api/v1/query`, `POST /api/v1/hardware`) with detailed `timings_ms` instrumentation.
