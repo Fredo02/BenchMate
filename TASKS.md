@@ -32,7 +32,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 * [x] Configure `network_security_config.xml` and permissions (`CAMERA`, `RECORD_AUDIO`, `INTERNET`, local network access for Android 17).
 * [x] Implement pure-Kotlin domain models (`BenchQuery`, `BenchResponse`, `ActiveContext`, `RepairLogEntry`, `LightTriggerConfig`) and unit tests (JUnit).
 * [x] Implement `LightTriggerRepository` (`Sensor.TYPE_LIGHT` rolling baseline + relative drop detector + debounce + cooldown) and unit tests for the trigger algorithm.
-* [ ] Implement CameraX (`Preview`, `ImageAnalysis`, `ImageCapture`), OpenCV Laplacian variance blur filter, and ML Kit Text Recognition (OCR) pipeline.
+* [x] Implement CameraX (`Preview`, `ImageAnalysis`, `ImageCapture`), OpenCV Laplacian variance blur filter, and ML Kit Text Recognition (OCR) pipeline.
 * [ ] Implement Voice I/O (`SpeechRecognizer` + `TextToSpeech`) and text fallback input.
 * [ ] Implement `BenchRepository` with `EdgeApiDataSource`, `CloudRunDataSource`, `FirebaseAiDataSource` (escalation fallback), and `FirebaseDbDataSource` (Repair Log & Inventory with offline persistence).
 * [ ] Build Compose UI screens (MVVM + StateFlow): `BenchScreen` (camera preview, focus indicator, Active Context banner, Scan & Ask button, response card with latency breakdown), `HistoryScreen` (Repair Log & Inventory), and `SettingsScreen` (Edge IP, Cloud URL, `tau`, mode selector).

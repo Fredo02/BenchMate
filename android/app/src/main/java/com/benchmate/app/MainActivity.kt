@@ -1,49 +1,69 @@
 package com.benchmate.app
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.benchmate.app.data.LightTriggerRepository
+import com.benchmate.app.data.LiveSharpnessState
+import com.benchmate.app.data.ScanPipelineResult
+import com.benchmate.app.data.VisionPipeline
 import com.benchmate.app.domain.LightTriggerEvaluation
 import com.benchmate.app.domain.LightTriggerState
+import com.benchmate.app.model.ActiveContext
+import com.benchmate.app.model.LightTriggerConfig
+import com.benchmate.app.ui.CameraPreviewPanel
 import com.benchmate.app.ui.theme.BenchMateTheme
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
-import android.content.Context
-import android.os.VibrationEffect
-import android.os.VibratorManager
+import java.util.concurrent.Executors
+import androidx.compose.ui.draw.clip
 
 private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -53,28 +73,47 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BenchMateTheme {
-                BenchMatePlaceholderScreen()
+                BenchMateVisionTestScreen()
             }
         }
     }
 }
 
 @Composable
-fun BenchMatePlaceholderScreen(modifier: Modifier = Modifier) {
+fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val lightRepository = remember { LightTriggerRepository(context) }
+    val visionPipeline = remember { VisionPipeline() }
+    val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+
     val vibrator = remember(context) {
         val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
         manager.defaultVibrator
     }
-    var firebaseStatus by remember { mutableStateOf("Connecting to Firebase...") }
 
-    val lightRepository = remember { LightTriggerRepository(context) }
-    var lightEval by remember {
+    DisposableEffect(Unit) {
+        onDispose {
+            visionPipeline.close()
+            captureExecutor.shutdown()
+        }
+    }
+
+    var cameraGranted by remember {
         mutableStateOf(
-            LightTriggerEvaluation(0f, 0f, LightTriggerState.CALIBRATING)
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
         )
     }
-    var triggerCount by remember { mutableIntStateOf(0) }
+    var sharpness by remember { mutableStateOf(LiveSharpnessState()) }
+    var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var activeContext by remember { mutableStateOf(ActiveContext()) }
+    var scanStatus by remember { mutableStateOf("Inquadra la scheda e premi Scansiona (o passa la mano)") }
+    var isScanning by remember { mutableStateOf(false) }
+    var lightEval by remember {
+        mutableStateOf(LightTriggerEvaluation(0f, 0f, LightTriggerState.CALIBRATING))
+    }
 
     val requiredPermissions = remember {
         buildList {
@@ -86,47 +125,91 @@ fun BenchMatePlaceholderScreen(modifier: Modifier = Modifier) {
         }.toTypedArray()
     }
 
-    fun checkPermissions(): Map<String, Boolean> =
-        requiredPermissions.associateWith { perm ->
-            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
-        }
-
-    var permissionStates by remember { mutableStateOf(checkPermissions()) }
-
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        permissionStates = checkPermissions() + results
+        cameraGranted = results[Manifest.permission.CAMERA] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+    }
+
+    fun triggerCapture() {
+        val capture = imageCapture ?: return
+        if (isScanning) return
+        isScanning = true
+        scanStatus = "Acquisizione e analisi OpenCV + OCR..."
+
+        capture.takePicture(
+            captureExecutor,
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    val bitmap = try {
+                        image.toBitmap()
+                    } finally {
+                        image.close()
+                    }
+                    val rotation = image.imageInfo.rotationDegrees
+
+                    scope.launch {
+                        when (val result = visionPipeline.processCapturedFrame(bitmap, rotation)) {
+                            is ScanPipelineResult.SharpSuccess -> {
+                                if (result.activeContext.isActive) {
+                                    activeContext = result.activeContext
+                                }
+                                scanStatus = String.format(
+                                    Locale.US,
+                                    "NITIDA (var=%.1f, %d ms, %d KB)\nOCR: %s",
+                                    result.laplacianVariance,
+                                    result.processingMs,
+                                    result.jpegBytes.size / 1024,
+                                    result.rawOcrText.ifBlank { "(nessun testo rilevato)" }
+                                )
+                            }
+                            is ScanPipelineResult.RejectedBlurry -> {
+                                scanStatus = String.format(
+                                    Locale.US,
+                                    "SCARTATA — SFOCATA (var=%.1f < %.1f). Riprova tenendo fermo il telefono.",
+                                    result.laplacianVariance,
+                                    result.threshold
+                                )
+                            }
+                            is ScanPipelineResult.Error -> {
+                                scanStatus = "Errore: ${result.message}"
+                            }
+                        }
+                        bitmap.recycle()
+                        isScanning = false
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    Log.e("BenchMateCamera", "Image capture failed", exception)
+                    scope.launch {
+                        scanStatus = "Errore scatto: ${exception.message}"
+                        isScanning = false
+                    }
+                }
+            }
+        )
     }
 
     LaunchedEffect(Unit) {
         val auth = FirebaseAuth.getInstance()
-        val currentUser = auth.currentUser
-        if (currentUser != null) {
-            firebaseStatus = "Firebase Auth: OK (${currentUser.uid.take(8)}...)"
-        } else {
+        if (auth.currentUser == null) {
             auth.signInAnonymously()
-                .addOnSuccessListener { result ->
-                    val uid = result.user?.uid?.take(8) ?: "unknown"
-                    firebaseStatus = "Firebase Auth: OK ($uid...)"
-                    Log.d("BenchMateFirebase", "Anonymous sign-in succeeded: $uid")
-                }
-                .addOnFailureListener { e ->
-                    firebaseStatus = "Firebase Auth ERROR: ${e.message}"
-                    Log.e("BenchMateFirebase", "Anonymous sign-in failed", e)
-                }
         }
     }
 
     LaunchedEffect(lightRepository) {
-        lightRepository.observeLightTrigger().collect { eval ->
+        val config = LightTriggerConfig()
+        lightRepository.observeLightTrigger(config).collect { eval ->
             lightEval = eval
-            if (eval.triggered) {
-                triggerCount += 1
+            if (eval.triggered && cameraGranted) {
                 vibrator.vibrate(
                     VibrationEffect.createOneShot(100L, VibrationEffect.DEFAULT_AMPLITUDE)
                 )
-                Log.d("BenchMateLight", "Hands-free trigger fired! count=$triggerCount")
+                delay(config.retractionDelayMs)
+                triggerCapture()
             }
         }
     }
@@ -136,57 +219,113 @@ fun BenchMatePlaceholderScreen(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "BenchMate — Ready",
-                style = MaterialTheme.typography.headlineMedium
+                text = "BenchMate — Vision & OCR",
+                style = MaterialTheme.typography.titleLarge
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(text = firebaseStatus, style = MaterialTheme.typography.bodyMedium)
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(16.dp))
+            // Active Context Banner
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = if (activeContext.isActive) {
+                            "Active Context: ${activeContext.deviceLabel}"
+                        } else {
+                            "Active Context: Nessuna scheda rilevata"
+                        },
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    if (activeContext.ocrKeywords.isNotEmpty()) {
+                        Text(
+                            text = "Keywords: ${activeContext.ocrKeywords.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
 
-            Text(
-                text = "Light Sensor: ${lightRepository.sensorName}",
-                style = MaterialTheme.typography.titleSmall
-            )
+            if (cameraGranted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp)
+                ) {
+                    CameraPreviewPanel(
+                        visionPipeline = visionPipeline,
+                        onSharpnessUpdate = { sharpness = it },
+                        onImageCaptureReady = { imageCapture = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+
+                    val badgeColor = if (sharpness.isSharp) {
+                        Color(0xCC2E7D32)
+                    } else {
+                        Color(0xCCC62828)
+                    }
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "%s | var=%.0f | OpenCV=%s",
+                            if (sharpness.isSharp) "SHARP" else "BLURRY",
+                            sharpness.laplacianVariance,
+                            if (visionPipeline.isOpenCvReady) "OK" else "OFF"
+                        ),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .background(badgeColor, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
+                Button(onClick = { permissionLauncher.launch(requiredPermissions) }) {
+                    Text("Consenti Fotocamera")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { triggerCapture() },
+                    enabled = cameraGranted && !isScanning,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isScanning) "Scansione..." else "Scansiona (OCR)")
+                }
+            }
+
             Text(
                 text = String.format(
                     Locale.US,
-                    "Lux: %.1f | Baseline: %.1f | State: %s",
+                    "Light: %.1f lx (base %.1f) — %s",
                     lightEval.currentLux,
                     lightEval.baselineLux,
                     lightEval.state.name
                 ),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                text = "Triggers fired: $triggerCount",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 8.dp)
+                style = MaterialTheme.typography.bodySmall
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(16.dp))
-
-            permissionStates.forEach { (perm, granted) ->
-                val shortName = perm.substringAfterLast('.')
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "$shortName: ${if (granted) "GRANTED" else "DENIED"}",
-                    style = MaterialTheme.typography.bodySmall
+                    text = scanStatus,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(onClick = { permissionLauncher.launch(requiredPermissions) }) {
-                Text("Richiedi Permessi")
-            }
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
