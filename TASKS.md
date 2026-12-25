@@ -30,7 +30,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 * [x] Create Kotlin + Jetpack Compose Android project in `C:\dev\BenchMate\android` (`com.benchmate.app`, `minSdk = 35`, `targetSdk = 37`, `compileSdk = 37`).
 * [x] Connect app to Firebase (`benchmate-518623`) via Firebase Assistant: add `google-services.json`, enable Firebase Authentication, Realtime Database, and Firebase AI Logic (*Gemini Developer API*).
 * [x] Configure `network_security_config.xml` and permissions (`CAMERA`, `RECORD_AUDIO`, `INTERNET`, local network access for Android 17).
-* [ ] Implement pure-Kotlin domain models (`BenchQuery`, `BenchResponse`, `ActiveContext`, `RepairLogEntry`, `LightTriggerConfig`) and unit tests (JUnit).
+* [x] Implement pure-Kotlin domain models (`BenchQuery`, `BenchResponse`, `ActiveContext`, `RepairLogEntry`, `LightTriggerConfig`) and unit tests (JUnit).
 * [ ] Implement `LightTriggerRepository` (`Sensor.TYPE_LIGHT` rolling baseline + relative drop detector + debounce + cooldown) and unit tests for the trigger algorithm.
 * [ ] Implement CameraX (`Preview`, `ImageAnalysis`, `ImageCapture`), OpenCV Laplacian variance blur filter, and ML Kit Text Recognition (OCR) pipeline.
 * [ ] Implement Voice I/O (`SpeechRecognizer` + `TextToSpeech`) and text fallback input.
