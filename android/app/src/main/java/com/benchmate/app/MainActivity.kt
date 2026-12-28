@@ -31,12 +31,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -52,8 +57,10 @@ import com.benchmate.app.data.LightTriggerRepository
 import com.benchmate.app.data.LiveSharpnessState
 import com.benchmate.app.data.ScanPipelineResult
 import com.benchmate.app.data.VisionPipeline
+import com.benchmate.app.data.VoiceController
 import com.benchmate.app.domain.LightTriggerEvaluation
 import com.benchmate.app.domain.LightTriggerState
+import com.benchmate.app.domain.VoiceTextNormalizer
 import com.benchmate.app.model.ActiveContext
 import com.benchmate.app.model.LightTriggerConfig
 import com.benchmate.app.ui.CameraPreviewPanel
@@ -63,7 +70,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.Executors
-import androidx.compose.ui.draw.clip
 
 private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -73,20 +79,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BenchMateTheme {
-                BenchMateVisionTestScreen()
+                BenchMateVisionAndVoiceScreen()
             }
         }
     }
 }
 
 @Composable
-fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
+fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val lightRepository = remember { LightTriggerRepository(context) }
     val visionPipeline = remember { VisionPipeline() }
+    val voiceController = remember { VoiceController(context) }
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    val voiceState by voiceController.state.collectAsState()
 
     val vibrator = remember(context) {
         val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -96,6 +105,7 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
     DisposableEffect(Unit) {
         onDispose {
             visionPipeline.close()
+            voiceController.release()
             captureExecutor.shutdown()
         }
     }
@@ -106,11 +116,19 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
                     PackageManager.PERMISSION_GRANTED
         )
     }
+    var audioGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+        )
+    }
+
     var sharpness by remember { mutableStateOf(LiveSharpnessState()) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var activeContext by remember { mutableStateOf(ActiveContext()) }
     var scanStatus by remember { mutableStateOf("Inquadra la scheda e premi Scansiona (o passa la mano)") }
     var isScanning by remember { mutableStateOf(false) }
+    var questionText by remember { mutableStateOf("") }
     var lightEval by remember {
         mutableStateOf(LightTriggerEvaluation(0f, 0f, LightTriggerState.CALIBRATING))
     }
@@ -130,6 +148,9 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
     ) { results ->
         cameraGranted = results[Manifest.permission.CAMERA] == true ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        audioGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
     }
 
@@ -224,7 +245,7 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "BenchMate — Vision & OCR",
+                text = "BenchMate — Vision & Voice",
                 style = MaterialTheme.typography.titleLarge
             )
 
@@ -252,16 +273,14 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .height(240.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 ) {
                     CameraPreviewPanel(
                         visionPipeline = visionPipeline,
                         onSharpnessUpdate = { sharpness = it },
                         onImageCaptureReady = { imageCapture = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(300.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                        modifier = Modifier.fillMaxSize()
                     )
 
                     val badgeColor = if (sharpness.isSharp) {
@@ -288,22 +307,16 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
                 }
             } else {
                 Button(onClick = { permissionLauncher.launch(requiredPermissions) }) {
-                    Text("Consenti Fotocamera")
+                    Text("Consenti Fotocamera e Microfono")
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Button(
+                onClick = { triggerCapture() },
+                enabled = cameraGranted && !isScanning,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = { triggerCapture() },
-                    enabled = cameraGranted && !isScanning,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (isScanning) "Scansione..." else "Scansiona (OCR)")
-                }
+                Text(if (isScanning) "Scansione..." else "Scansiona (OCR)")
             }
 
             Text(
@@ -317,10 +330,86 @@ fun BenchMateVisionTestScreen(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodySmall
             )
 
+            HorizontalDivider()
+
+            // Voice I/O & Text Fallback section
+            Text(
+                text = "Voice I/O (STT + TTS) & Fallback Testuale",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            OutlinedTextField(
+                value = questionText,
+                onValueChange = { questionText = it },
+                label = { Text("Domanda (voce o testo)") },
+                placeholder = { Text("Es. Quali sono i pin I2C?") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2
+            )
+
+            if (voiceState.isListening && voiceState.partialTranscript.isNotBlank()) {
+                Text(
+                    text = "Sto ascoltando: \"${voiceState.partialTranscript}\"",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            voiceState.errorMessage?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        if (!audioGranted) {
+                            permissionLauncher.launch(requiredPermissions)
+                        } else if (voiceState.isListening) {
+                            voiceController.stopListening()
+                        } else {
+                            voiceController.startListening { transcript ->
+                                questionText = transcript
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (voiceState.isListening) "Stop Mic" else "Parla (STT)")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (voiceState.isSpeaking) {
+                            voiceController.stopSpeaking()
+                        } else {
+                            val normalized = VoiceTextNormalizer.normalizeQuestion(questionText)
+                            val phrase = if (normalized.isNotBlank()) {
+                                val ctx = activeContext.deviceLabel.ifBlank { "nessun dispositivo" }
+                                "Contesto: $ctx. Hai chiesto: $normalized"
+                            } else {
+                                "BenchMate pronto. Inquadra una scheda o fai una domanda."
+                            }
+                            voiceController.speak(phrase)
+                        }
+                    },
+                    enabled = voiceState.isTtsReady,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (voiceState.isSpeaking) "Stop Audio" else "Test TTS")
+                }
+            }
+
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = scanStatus,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(12.dp)
                 )
             }
