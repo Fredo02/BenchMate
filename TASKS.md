@@ -35,7 +35,7 @@ Follow **Spec-Driven Development**: complete one task at a time, build and verif
 * [x] Implement CameraX (`Preview`, `ImageAnalysis`, `ImageCapture`), OpenCV Laplacian variance blur filter, and ML Kit Text Recognition (OCR) pipeline.
 * [x] Implement Voice I/O (`SpeechRecognizer` + `TextToSpeech`) and text fallback input.
 * [x] Implement `BenchRepository` with `EdgeApiDataSource`, `CloudRunDataSource`, `FirebaseAiDataSource` (escalation fallback), and `FirebaseDbDataSource` (Repair Log & Inventory with offline persistence).
-* [ ] Build Compose UI screens (MVVM + StateFlow): `BenchScreen` (camera preview, focus indicator, Active Context banner, Scan & Ask button, response card with latency breakdown), `HistoryScreen` (Repair Log & Inventory), and `SettingsScreen` (Edge IP, Cloud URL, `tau`, mode selector).
+* [x] Build Compose UI screens (MVVM + StateFlow): `BenchScreen` (camera preview, focus indicator, Active Context banner, Scan & Ask button, response card with latency breakdown), `HistoryScreen` (Repair Log & Inventory), and `SettingsScreen` (Edge IP, Cloud URL, `tau`, mode selector).
 * [ ] Verify full end-to-end Variant A workflow on physical Galaxy S24 (including offline LAN test with mobile data turned off) and tag release **v1.0**.
 
 ---
