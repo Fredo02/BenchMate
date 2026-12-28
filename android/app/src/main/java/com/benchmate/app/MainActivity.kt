@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.benchmate.app.data.BenchRepository
 import com.benchmate.app.data.LightTriggerRepository
 import com.benchmate.app.data.LiveSharpnessState
 import com.benchmate.app.data.ScanPipelineResult
@@ -62,14 +63,17 @@ import com.benchmate.app.domain.LightTriggerEvaluation
 import com.benchmate.app.domain.LightTriggerState
 import com.benchmate.app.domain.VoiceTextNormalizer
 import com.benchmate.app.model.ActiveContext
+import com.benchmate.app.model.BackendSettings
+import com.benchmate.app.model.BenchQuery
+import com.benchmate.app.model.ExecutionMode
 import com.benchmate.app.model.LightTriggerConfig
 import com.benchmate.app.ui.CameraPreviewPanel
 import com.benchmate.app.ui.theme.BenchMateTheme
-import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.Executors
+import androidx.compose.foundation.layout.imePadding
 
 private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -79,20 +83,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BenchMateTheme {
-                BenchMateVisionAndVoiceScreen()
+                BenchMateEndToEndTestScreen()
             }
         }
     }
 }
 
 @Composable
-fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
+fun BenchMateEndToEndTestScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val lightRepository = remember { LightTriggerRepository(context) }
     val visionPipeline = remember { VisionPipeline() }
     val voiceController = remember { VoiceController(context) }
+    val repository = remember { BenchRepository() }
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
 
     val voiceState by voiceController.state.collectAsState()
@@ -128,7 +133,14 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
     var activeContext by remember { mutableStateOf(ActiveContext()) }
     var scanStatus by remember { mutableStateOf("Inquadra la scheda e premi Scansiona (o passa la mano)") }
     var isScanning by remember { mutableStateOf(false) }
+
     var questionText by remember { mutableStateOf("") }
+    var edgeUrlInput by remember { mutableStateOf(BackendSettings.DEFAULT_EDGE_URL) }
+    var executionMode by remember { mutableStateOf(ExecutionMode.AUTO_3TIER) }
+    var isQuerying by remember { mutableStateOf(false) }
+    var healthOutput by remember { mutableStateOf("Health: non ancora verificato") }
+    var answerOutput by remember { mutableStateOf("Pronto per inviare una query ai 3 Tier.") }
+
     var lightEval by remember {
         mutableStateOf(LightTriggerEvaluation(0f, 0f, LightTriggerState.CALIBRATING))
     }
@@ -153,6 +165,13 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
     }
+
+    fun currentSettings(): BackendSettings = BackendSettings(
+        edgeBaseUrl = edgeUrlInput.trim(),
+        cloudRunBaseUrl = BackendSettings.DEFAULT_CLOUD_RUN_URL,
+        tau = BenchQuery.DEFAULT_TAU,
+        executionMode = executionMode
+    )
 
     fun triggerCapture() {
         val capture = imageCapture ?: return
@@ -189,7 +208,7 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
                             is ScanPipelineResult.RejectedBlurry -> {
                                 scanStatus = String.format(
                                     Locale.US,
-                                    "SCARTATA — SFOCATA (var=%.1f < %.1f). Riprova tenendo fermo il telefono.",
+                                    "SCARTATA — SFOCATA (var=%.1f < %.1f).",
                                     result.laplacianVariance,
                                     result.threshold
                                 )
@@ -214,11 +233,71 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
         )
     }
 
-    LaunchedEffect(Unit) {
-        val auth = FirebaseAuth.getInstance()
-        if (auth.currentUser == null) {
-            auth.signInAnonymously()
+    fun submitCurrentQuestion() {
+        val normalized = VoiceTextNormalizer.normalizeQuestion(questionText)
+        if (normalized.isBlank() || isQuerying) return
+
+        val settings = currentSettings()
+        isQuerying = true
+        answerOutput = "Invio query (${settings.executionMode.name})..."
+
+        scope.launch {
+            runCatching {
+                val query = BenchQuery(
+                    question = normalized,
+                    ocrText = activeContext.rawOcrText.ifBlank { null },
+                    activeContext = activeContext.toPromptSummary(),
+                    tau = settings.tau
+                )
+                repository.submitQuery(query, settings, saveToRepairLog = true)
+            }.onSuccess { resp ->
+                answerOutput = buildString {
+                    appendLine(
+                        String.format(
+                            Locale.US,
+                            "[%s / %s] conf=%.2f | RTT=%.0f ms",
+                            resp.backendUsed,
+                            resp.routeTaken.name,
+                            resp.confidence,
+                            resp.timingsMs.clientRoundTrip
+                        )
+                    )
+                    appendLine(
+                        String.format(
+                            Locale.US,
+                            "Timings: RAG=%.0f ms | LLM=%.0f ms | Server=%.0f ms",
+                            resp.timingsMs.rag,
+                            resp.timingsMs.llm,
+                            resp.timingsMs.total
+                        )
+                    )
+                    appendLine()
+                    appendLine(resp.answer)
+                    resp.primarySource?.let { src ->
+                        appendLine()
+                        append(
+                            String.format(
+                                Locale.US,
+                                "Fonte: %s (pag. %d, score=%.2f)",
+                                src.pdf,
+                                src.page,
+                                src.score
+                            )
+                        )
+                    }
+                }
+                voiceController.speak(resp.answer)
+            }.onFailure { err ->
+                Log.e("BenchMateQuery", "Query failed", err)
+                answerOutput = "Errore query: ${err.message}"
+            }
+            isQuerying = false
         }
+    }
+
+    LaunchedEffect(Unit) {
+        val uid = repository.ensureSignedInUid()
+        Log.d("BenchMateAuth", "Signed in uid=$uid")
     }
 
     LaunchedEffect(lightRepository) {
@@ -240,12 +319,13 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "BenchMate — Vision & Voice",
+                text = "BenchMate — 3-Tier Test",
                 style = MaterialTheme.typography.titleLarge
             )
 
@@ -273,7 +353,7 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp)
+                        .height(210.dp)
                         .clip(RoundedCornerShape(12.dp))
                 ) {
                     CameraPreviewPanel(
@@ -332,12 +412,111 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
 
             HorizontalDivider()
 
-            // Voice I/O & Text Fallback section
+            // Backend URL & Mode Switcher
             Text(
-                text = "Voice I/O (STT + TTS) & Fallback Testuale",
+                text = "Backend 3-Tier",
                 style = MaterialTheme.typography.titleMedium
             )
 
+            OutlinedTextField(
+                value = edgeUrlInput,
+                onValueChange = { edgeUrlInput = it },
+                label = { Text("Edge LAN URL (es. http://192.168.1.237:8080)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    ExecutionMode.AUTO_3TIER to "AUTO",
+                    ExecutionMode.FORCE_EDGE to "EDGE",
+                    ExecutionMode.FORCE_CLOUD_RUN to "CLOUD"
+                ).forEach { (mode, label) ->
+                    val selected = executionMode == mode
+                    if (selected) {
+                        Button(
+                            onClick = { executionMode = mode },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(label)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { executionMode = mode },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(label)
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        healthOutput = "Verifica /health Edge..."
+                        scope.launch {
+                            val status = repository.checkEdgeHealth(currentSettings())
+                            healthOutput = if (status.ok) {
+                                String.format(
+                                    Locale.US,
+                                    "Edge OK (%s) | PDF=%d | Chunks=%d | LLM=%s | %.0f ms",
+                                    status.mode,
+                                    status.indexedPdfs,
+                                    status.indexedChunks,
+                                    status.llmLoaded,
+                                    status.latencyMs
+                                )
+                            } else {
+                                "Edge ERRORE: ${status.errorMessage}"
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Ping Edge")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        healthOutput = "Verifica /health Cloud Run..."
+                        scope.launch {
+                            val status = repository.checkCloudRunHealth(currentSettings())
+                            healthOutput = if (status.ok) {
+                                String.format(
+                                    Locale.US,
+                                    "Cloud OK (%s) | PDF=%d | Chunks=%d | LLM=%s | %.0f ms",
+                                    status.mode,
+                                    status.indexedPdfs,
+                                    status.indexedChunks,
+                                    status.llmLoaded,
+                                    status.latencyMs
+                                )
+                            } else {
+                                "Cloud ERRORE: ${status.errorMessage}"
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Ping Cloud")
+                }
+            }
+
+            Text(
+                text = healthOutput,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            HorizontalDivider()
+
+            // Question Input + Voice + Send
             OutlinedTextField(
                 value = questionText,
                 onValueChange = { questionText = it },
@@ -367,7 +546,7 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
+                OutlinedButton(
                     onClick = {
                         if (!audioGranted) {
                             permissionLauncher.launch(requiredPermissions)
@@ -381,31 +560,34 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (voiceState.isListening) "Stop Mic" else "Parla (STT)")
+                    Text(if (voiceState.isListening) "Stop Mic" else "Parla")
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        if (voiceState.isSpeaking) {
-                            voiceController.stopSpeaking()
-                        } else {
-                            val normalized = VoiceTextNormalizer.normalizeQuestion(questionText)
-                            val phrase = if (normalized.isNotBlank()) {
-                                val ctx = activeContext.deviceLabel.ifBlank { "nessun dispositivo" }
-                                "Contesto: $ctx. Hai chiesto: $normalized"
-                            } else {
-                                "BenchMate pronto. Inquadra una scheda o fai una domanda."
-                            }
-                            voiceController.speak(phrase)
-                        }
-                    },
-                    enabled = voiceState.isTtsReady,
+                Button(
+                    onClick = { submitCurrentQuestion() },
+                    enabled = questionText.isNotBlank() && !isQuerying,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (voiceState.isSpeaking) "Stop Audio" else "Test TTS")
+                    Text(if (isQuerying) "Invio..." else "Invia")
+                }
+
+                if (voiceState.isSpeaking) {
+                    OutlinedButton(onClick = { voiceController.stopSpeaking() }) {
+                        Text("Muta")
+                    }
                 }
             }
 
+            // Response Card
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = answerOutput,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+
+            // OCR Status Card
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = scanStatus,
@@ -414,7 +596,7 @@ fun BenchMateVisionAndVoiceScreen(modifier: Modifier = Modifier) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

@@ -150,3 +150,43 @@ data class LightTriggerConfig(
         require(cooldownMs >= 0L) { "cooldownMs must be non-negative" }
     }
 }
+
+data class HealthStatus(
+    val ok: Boolean,
+    val mode: String = "UNKNOWN",
+    val arduinoConnected: Boolean = false,
+    val indexedPdfs: Int = 0,
+    val indexedChunks: Int = 0,
+    val llmLoaded: Boolean = false,
+    val latencyMs: Double = 0.0,
+    val errorMessage: String? = null
+)
+
+/**
+ * Valori di default su tutti i campi per deserializzazione automatica
+ * da Firebase Realtime Database.
+ */
+data class InventoryItem(
+    val id: String = "",
+    val name: String = "",
+    val category: String = "Component",
+    val quantity: Int = 0,
+    val updatedAtMillis: Long = 0L
+)
+
+data class BackendSettings(
+    val edgeBaseUrl: String = DEFAULT_EDGE_URL,
+    val cloudRunBaseUrl: String = DEFAULT_CLOUD_RUN_URL,
+    val tau: Float = BenchQuery.DEFAULT_TAU,
+    val executionMode: ExecutionMode = ExecutionMode.AUTO_3TIER
+) {
+    init {
+        require(tau in 0.0f..1.0f) { "tau must be between 0.0 and 1.0, was $tau" }
+    }
+
+    companion object {
+        const val DEFAULT_EDGE_URL: String = "http://192.168.1.237:8080"
+        const val DEFAULT_CLOUD_RUN_URL: String =
+            "https://benchmate-edge-493373757923.europe-west1.run.app"
+    }
+}
